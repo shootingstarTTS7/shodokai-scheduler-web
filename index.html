@@ -112,11 +112,12 @@ const NEED  = 4;              // 開催に必要な○の人数
 const WINDOW = 4;             // v3: 表示する候補週の数（1週終わるごとに末尾へ1週足す。有馬の指示 2026-11-18）
 const TIME_LABEL = "19:00–19:30";
 
-/* ===== キー管理（URLの #k= から取り込み、端末に記憶） ===== */
+/* ===== キー管理（URLの #k= または ?k= から取り込み、端末に記憶） ===== */
+/* ?k= 形式も受け付けるのは、短縮URL等のリダイレクトを挟むと Safari が #フラグメントを落とすため（2026-11-24 実証）。クエリ文字列はリダイレクトでも確実に届く */
 let KEY = localStorage.getItem("shodokai_key") || "";
 (function(){
-  const m = location.hash.match(/k=([A-Za-z0-9_]+)/);
-  if (m) { KEY = m[1]; localStorage.setItem("shodokai_key", KEY); history.replaceState(null, "", location.pathname + location.search); }
+  const m = location.hash.match(/k=([A-Za-z0-9_]+)/) || location.search.match(/[?&]k=([A-Za-z0-9_]+)/);
+  if (m) { KEY = m[1]; localStorage.setItem("shodokai_key", KEY); history.replaceState(null, "", location.pathname); }
 })();
 
 /* ===== 日付ユーティリティ（JST基準） ===== */
