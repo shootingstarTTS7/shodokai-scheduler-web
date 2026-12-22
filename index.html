@@ -156,6 +156,7 @@ let S = null;        // state.json の内容
 let sha = null;      // GitHub上の版番号
 let saving = false;
 let myId = localStorage.getItem("shodokai_me") || "";
+let presenterPickDate = null;  // 担当変更の選択中の対象日
 
 function member(id){ return S.members.find(m => m.id === id); }
 function activeMembers(){ return S.members.filter(m => m.active); }
@@ -579,7 +580,14 @@ function render() {
     }
     if (v3 && dec) {
       h += '<p style="margin:8px 0 0;">担当：<b>' + esc(member(dec.presenterId).name) + '</b></p>';
-      h += '<div class="actions" style="margin-top:8px;"><button class="danger" data-skip="' + date + '">この日は流会にする</button></div>';
+      if (presenterPickDate === date) {
+        const cands = yesIds(date).map(member).filter(m => m.active && m.id !== dec.presenterId);
+        h += '<div class="actions" style="margin-top:8px;"><span class="muted">新しい担当を選んでください：</span></div>';
+        h += '<div class="btns">' + cands.map(m => '<button data-pick="' + m.id + '" data-date="' + date + '">' + esc(m.name) + ' さん</button>').join("") + '</div>';
+        h += '<div class="actions" style="margin-top:4px;"><button class="ghost" data-pick-cancel="1">やめる</button></div>';
+      } else {
+        h += '<div class="actions" style="margin-top:8px;"><button class="ghost" data-presenter="' + date + '">担当を変更する</button> <button class="danger" data-skip="' + date + '">この日は流会にする</button></div>';
+      }
     }
     if (myId && !dead) {
       h += '<div class="btns"><button data-resp="yes" data-date="' + date + '" class="' + (mine === "yes" ? "sel-yes" : "") + '">○ 出席</button>';
@@ -649,6 +657,9 @@ function render() {
   const bs = document.getElementById("btnSwap"); if (bs) bs.addEventListener("click", onSwap);
   const bk = document.getElementById("btnSkip"); if (bk) bk.addEventListener("click", onSkip);
   app.querySelectorAll("[data-skip]").forEach(b => b.addEventListener("click", () => onSkipV3(b.dataset.skip)));
+  app.querySelectorAll("[data-presenter]").forEach(b => b.addEventListener("click", () => onPresenterChangeStart(b.dataset.presenter)));
+  app.querySelectorAll("[data-pick]").forEach(b => b.addEventListener("click", () => onPresenterPick(b.dataset.date, b.dataset.pick)));
+  app.querySelectorAll("[data-pick-cancel]").forEach(b => b.addEventListener("click", () => { presenterPickDate = null; render(); }));
 }
 function setupHtml() {
   return '<div class="card setup"><h2>アクセスキーの設定</h2>' +
@@ -704,6 +715,24 @@ function onSkipV3(date) {
   }, "session skipped");
 }
 
+/* v3: 担当を手動で変更する（ピンチヒッター等。その日の○の現役メンバーから選ぶ） */
+function onPresenterChangeStart(date) {
+  const dec = (S.round.decisions || {})[date]; if (!dec) return;
+  const cands = yesIds(date).map(member).filter(m => m.active && m.id !== dec.presenterId);
+  if (!cands.length) { alert("この日に○の方が他にいないため、担当を変更できません"); return; }
+  presenterPickDate = date; render();
+}
+function onPresenterPick(date, newId) {
+  const dec = (S.round.decisions || {})[date]; if (!dec) { presenterPickDate = null; render(); return; }
+  const oldName = member(dec.presenterId).name, newName = member(newId).name;
+  if (!confirm(fmtDate(date) + " の担当を " + oldName + " さんから " + newName + " さんに変更します。よろしいですか？")) return;
+  presenterPickDate = null;
+  mutate(() => {
+    S.round.decisions[date] = { presenterId: newId, decidedAt: S.round.decisions[date].decidedAt };
+    pushHistory(fmtDate(date) + " の担当が " + oldName + " さんから " + newName + " さんに変更になりました");
+  }, "presenter change");
+}
+
 /* ===== 起動 ===== */
 async function boot() {
   if (!KEY) { render(); bindSetup(); return; }
@@ -737,7 +766,7 @@ function bindSetup() {
 boot();
 /* 他の人の変更を定期的に取り込む */
 setInterval(async () => {
-  if (!KEY || saving || document.hidden) return;
+  if (!KEY || saving || document.hidden || presenterPickDate) return;
   try { await loadState(); syncDecision(false); render(); } catch (e) { /* 静かに失敗 */ }
 }, 30000);
 </script>
